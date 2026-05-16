@@ -1,0 +1,39 @@
+-- 2026-05-12: Drop FK clip_performance.video_id -> videos.video_id
+--
+-- Reason:
+--   clip_performance is SupoClip's telemetry side-table. SupoClip processes
+--   arbitrary YouTube URLs the user pastes, including videos HARVEST has not
+--   (yet) scraped into its `videos` corpus. With the FK in place, every
+--   harvest_log_clip_performance call against a non-corpus video failed
+--   with foreign_key_violation -- breaking the SupoClip <-> HARVEST telemetry
+--   contract for any user-pasted URL.
+--
+-- Why drop rather than chain-upsert:
+--   Earlier fix attempt (2026-05-12 Phase 2) made harvest_log_clip_performance
+--   upsert a synthetic stub row in `videos` to satisfy the FK. That moved the
+--   problem one layer up (videos.channel_id -> channels.channel_id), and the
+--   pattern of synthesizing stub rows up the FK chain pollutes HARVEST's
+--   curated corpus indefinitely. clip_performance is semantically a
+--   denormalized side-table; decoupling it matches its actual purpose.
+--
+-- Effects:
+--   * videos/channels stay pristine (only real scrape data, no synthetic noise)
+--   * channel_score MV continues working: its JOIN through videos/channels
+--     naturally filters out clip_performance rows whose video_id isn't in
+--     the corpus -- those rows just don't contribute to channel aggregates
+--   * SupoClip telemetry coverage becomes universal (every render outcome
+--     logged, regardless of corpus membership)
+--
+-- Dormant defensive code:
+--   tools.py harvest_log_clip_performance keeps its insert_video FK-guard
+--   from Phase 2 -- harmless when FK is gone (insert with ON CONFLICT DO
+--   NOTHING just becomes an extra no-op for the unknown-video case). Left
+--   in place so re-tightening the FK in the future doesn't require resurrecting
+--   logic. queries.insert_video's bool return value is also kept.
+--
+-- Verification:
+--   SELECT conname FROM pg_constraint
+--   WHERE conrelid = 'clip_performance'::regclass AND contype = 'f';
+--   -- expected: no rows after this migration runs
+
+ALTER TABLE clip_performance DROP CONSTRAINT IF EXISTS clip_performance_video_id_fkey;

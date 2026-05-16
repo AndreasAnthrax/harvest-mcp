@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "harvest"
+version = "0.1.0"
+description = "In-house YouTube trend discovery MCP. Replaces Algrow with feedback-learning."
+requires-python = ">=3.11"
+dependencies = [
+  # Core MCP runtime — installed last in Stage 2.4.
+  "fastmcp>=0.2.0",
+  # Postgres + pgvector — installed after Stage 2.1's setup.sh runs.
+  "psycopg[binary]>=3.2.0",
+  "pgvector>=0.3.0",
+  # YouTube data fetchers — installed in Stage 2.3.
+  "scrapetube>=2.6.0",
+  "yt-dlp>=2025.10.14",
+  # YouTube Data API v3 for batch stats enrichment (per recon brief Q4).
+  "google-api-python-client>=2.150.0",
+  # Embeddings: PolyLLM is a path dependency (NOT a PyPI package).
+  # Install separately:  pip install -e /Users/andydominguez/Agent_Generator/mcp/polyllm
+  "httpx>=0.28.0",         # also a polyllm transitive
+  "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0.0",
+  "pytest-asyncio>=0.23.0",
+  "ruff>=0.7.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["embeddings*", "db*", "pollers*"]
+exclude = ["tests*", "scripts*", "logs*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
